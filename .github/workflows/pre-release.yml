@@ -1,8 +1,8 @@
 name: Pre-release
 
 # Every main push tests every package and publishes it as a prerelease through its
-# package-<package>.yaml: its version from the manifest plus the run number, e.g.
-# 0.1.0 -> 0.1.0-dev.42. Only npm gets prereleases; Go (a version is a tag, none is created) and
+# package-<package>.yaml: the next patch of its manifest version plus the run number, e.g.
+# 0.1.1 -> 0.1.2-dev.42. Only npm gets prereleases; Go (a version is a tag, none is created) and
 # C# (nuget.org gets releases only) are tested only.
 
 on:
@@ -36,7 +36,9 @@ jobs:
         run: |
           for PACKAGE in typescript go csharp; do
             BASE=$(jq -r --arg p "packages/$PACKAGE" '.[$p]' .release-please-manifest.json)
-            VERSION="${BASE%%-*}-dev.${GITHUB_RUN_NUMBER}"
+            # next patch, so a dev build sorts above the release it follows and below the next one
+            IFS=. read -r MAJOR MINOR PATCH <<< "${BASE%%-*}"
+            VERSION="${MAJOR}.${MINOR}.$((PATCH + 1))-dev.${GITHUB_RUN_NUMBER}"
             echo "$PACKAGE=$VERSION" >> "$GITHUB_OUTPUT"
             echo "| $PACKAGE | $VERSION |" >> "$GITHUB_STEP_SUMMARY"
           done

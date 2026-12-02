@@ -8,10 +8,11 @@ on:
 permissions:
   contents: read
 
-# Not `${{ github.workflow }}-${{ github.ref }}`: conventional-commits.yml uses that group itself,
-# and a called workflow in the caller's group would cancel the caller.
+# Not `${{ github.workflow }}-${{ github.ref }}` (Test-…): the called conventional-commits.yml uses that
+# group itself, and a called workflow in the caller's group would cancel the caller. Group names are
+# case-insensitive, so `test-…` would collide as well.
 concurrency:
-  group: test-${{ github.ref }}
+  group: pr-test-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
