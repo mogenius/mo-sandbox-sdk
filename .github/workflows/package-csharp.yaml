@@ -47,7 +47,9 @@ jobs:
       path: packages/csharp
       project: src/Mogenius.Sandboxes/Mogenius.Sandboxes.csproj
       version: ${{ inputs.version }}
-      nuget_user: mogenius
+      # nuget.org username (profile name) of the person who created the Trusted Publishing policy,
+      # not the organization that owns it (repository variable NUGET_USER)
+      nuget_user: ${{ vars.NUGET_USER }}
       dotnet_version: |
         10.0.x
         11.0.x
