@@ -34,22 +34,65 @@ jobs:
         10.0.x
         11.0.x
 
+  # Trusted Publishing: nuget.org exchanges the job's OIDC token for a one-hour key. It checks the
+  # token's job_workflow_ref, the file this job runs in, against the policy: so the steps live here,
+  # not in mogenius/github-actions' dotnet-nuget-publish.yml (another repository never matches).
+  # Policy on nuget.org: repository mogenius/mo-sandbox-sdk, workflow package-csharp.yaml.
   publish:
     needs: [test]
     if: inputs.release == 'release'
-    # Trusted Publishing: nuget.org exchanges the job's OIDC token for a one-hour key. Needs a
-    # policy on nuget.org for this repository and the calling workflow, release.yml.
+    runs-on: [self-hosted]
+    timeout-minutes: 20
     permissions:
       contents: read
       id-token: write
-    uses: mogenius/github-actions/.github/workflows/dotnet-nuget-publish.yml@77e5561028e64b7abacc72c0913003085dfe3b2c # v1.17.1
-    with:
-      path: packages/csharp
-      project: src/Mogenius.Sandboxes/Mogenius.Sandboxes.csproj
-      version: ${{ inputs.version }}
-      # nuget.org username (profile name) of the person who created the Trusted Publishing policy,
-      # not the organization that owns it (repository variable NUGET_USER)
-      nuget_user: ${{ vars.NUGET_USER }}
-      dotnet_version: |
-        10.0.x
-        11.0.x
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+      DOTNET_SKIP_FIRST_TIME_EXPERIENCE: '1'
+    defaults:
+      run:
+        working-directory: packages/csharp
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          # the SDK targets net10.0 and net11.0; the net11.0 TFM needs the .NET 11 SDK
+          dotnet-version: |
+            10.0.x
+            11.0.x
+
+      - name: Pack
+        env:
+          VERSION: ${{ inputs.version }}
+          OUT_DIR: ${{ runner.temp }}/nupkgs
+        run: |
+          [[ -n "$VERSION" ]] || { echo "release needs a version"; exit 1; }
+          dotnet pack src/Mogenius.Sandboxes/Mogenius.Sandboxes.csproj --configuration Release \
+            --output "$OUT_DIR" "-p:PackageVersion=$VERSION" --include-symbols -p:SymbolPackageFormat=snupkg
+
+      # Requested right before the push: the key is only valid for one hour.
+      - name: NuGet login
+        id: nuget-login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          # nuget.org username (profile name) of the person who created the policy, not the
+          # organization that owns it (repository variable NUGET_USER)
+          user: ${{ vars.NUGET_USER }}
+
+      # dotnet nuget push takes the .snupkg next to each .nupkg on its own.
+      - name: Push
+        env:
+          API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+          OUT_DIR: ${{ runner.temp }}/nupkgs
+          VERSION: ${{ inputs.version }}
+        run: |
+          for pkg in "$OUT_DIR"/*.nupkg; do
+            [[ "$pkg" == *.symbols.nupkg ]] && continue
+            dotnet nuget push "$pkg" --source https://api.nuget.org/v3/index.json --api-key "$API_KEY" --skip-duplicate
+            echo "| $(basename "$pkg") | $VERSION | nuget.org |" >> "$GITHUB_STEP_SUMMARY"
+          done
