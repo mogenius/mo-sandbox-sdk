@@ -5,7 +5,9 @@
     "packages/typescript": {
       "release-type": "node",
       "changelog-path": "CHANGELOG.md",
-      "include-component-in-tag": false,
+      "component": "packages/typescript",
+      "include-component-in-tag": true,
+      "tag-separator": "/",
       "bump-minor-pre-major": true,
       "extra-files": [
         {

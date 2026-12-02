@@ -1,0 +1,80 @@
+name: Release
+
+# Releases the package a release-please tag names (packages/<package>/v<version>) through its
+# package-<package>.yaml: tests, then publishes.
+
+on:
+  push:
+    tags:
+      - "packages/typescript/v[0-9]*"
+      - "packages/go/v[0-9]*"
+      - "packages/csharp/v[0-9]*"
+
+permissions:
+  contents: read
+
+# Never cancel a release run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: [self-hosted]
+    outputs:
+      package: ${{ steps.tag.outputs.package }}
+      version: ${{ steps.tag.outputs.version }}
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false
+
+      - name: Read the tag
+        id: tag
+        run: |
+          PACKAGE="${GITHUB_REF_NAME#packages/}"
+          PACKAGE="${PACKAGE%%/*}"
+          VERSION="${GITHUB_REF_NAME#packages/$PACKAGE/v}"
+
+          # A release tag must be the version release-please wrote into the manifest.
+          MANIFEST=$(jq -r --arg p "packages/$PACKAGE" '.[$p]' .release-please-manifest.json)
+          if [[ "$VERSION" != "$MANIFEST" ]]; then
+            echo "The manifest has packages/$PACKAGE at $MANIFEST but the tag is $GITHUB_REF_NAME"
+            exit 1
+          fi
+
+          echo "package=$PACKAGE" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "| $PACKAGE | $VERSION |" >> "$GITHUB_STEP_SUMMARY"
+
+  typescript:
+    needs: [prepare]
+    if: needs.prepare.outputs.package == 'typescript'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/package-typescript.yaml
+    with:
+      release: release
+      version: ${{ needs.prepare.outputs.version }}
+
+  go:
+    needs: [prepare]
+    if: needs.prepare.outputs.package == 'go'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/package-go.yaml
+    with:
+      release: release
+      version: ${{ needs.prepare.outputs.version }}
+
+  csharp:
+    needs: [prepare]
+    if: needs.prepare.outputs.package == 'csharp'
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/package-csharp.yaml
+    with:
+      release: release
+      version: ${{ needs.prepare.outputs.version }}

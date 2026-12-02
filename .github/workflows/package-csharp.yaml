@@ -1,0 +1,53 @@
+name: Package C#
+
+# Tests Mogenius.Sandboxes; with `release: release` it also pushes `version` to nuget.org.
+# `pre-release` publishes nothing, as for Go: nuget.org gets releases only.
+# Called by test.yml (tests only), release.yml and pre-release.yml.
+
+on:
+  workflow_call:
+    inputs:
+      release:
+        description: "'' (tests only), 'pre-release' or 'release'"
+        required: false
+        default: ''
+        type: string
+      version:
+        description: 'Version to publish, without v; required with release'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    permissions:
+      contents: read
+    uses: mogenius/github-actions/.github/workflows/dotnet-test.yml@77e5561028e64b7abacc72c0913003085dfe3b2c # v1.17.1
+    with:
+      path: packages/csharp
+      project: Mogenius.Sandboxes.slnx
+      # the SDK targets net10.0 and net11.0; the net11.0 TFM needs the .NET 11 SDK
+      dotnet_version: |
+        10.0.x
+        11.0.x
+
+  publish:
+    needs: [test]
+    if: inputs.release == 'release'
+    # Trusted Publishing: nuget.org exchanges the job's OIDC token for a one-hour key. Needs a
+    # policy on nuget.org for this repository and the calling workflow, release.yml.
+    permissions:
+      contents: read
+      id-token: write
+    uses: mogenius/github-actions/.github/workflows/dotnet-nuget-publish.yml@77e5561028e64b7abacc72c0913003085dfe3b2c # v1.17.1
+    with:
+      path: packages/csharp
+      project: src/Mogenius.Sandboxes/Mogenius.Sandboxes.csproj
+      version: ${{ inputs.version }}
+      nuget_user: mogenius
+      dotnet_version: |
+        10.0.x
+        11.0.x

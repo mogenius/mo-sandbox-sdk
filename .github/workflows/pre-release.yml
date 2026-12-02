@@ -1,0 +1,71 @@
+name: Pre-release
+
+# Every main push tests every package and publishes it as a prerelease through its
+# package-<package>.yaml: its version from the manifest plus the run number, e.g.
+# 0.1.0 -> 0.1.0-dev.42. Only npm gets prereleases; Go (a version is a tag, none is created) and
+# C# (nuget.org gets releases only) are tested only.
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    # The release PR merge is published by its release-please tags.
+    if: "!startsWith(github.event.head_commit.message, 'chore(main): release')"
+    runs-on: [self-hosted]
+    outputs:
+      typescript: ${{ steps.version.outputs.typescript }}
+      go: ${{ steps.version.outputs.go }}
+      csharp: ${{ steps.version.outputs.csharp }}
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false
+
+      - name: Compute the prerelease versions
+        id: version
+        run: |
+          for PACKAGE in typescript go csharp; do
+            BASE=$(jq -r --arg p "packages/$PACKAGE" '.[$p]' .release-please-manifest.json)
+            VERSION="${BASE%%-*}-dev.${GITHUB_RUN_NUMBER}"
+            echo "$PACKAGE=$VERSION" >> "$GITHUB_OUTPUT"
+            echo "| $PACKAGE | $VERSION |" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+  typescript:
+    needs: [prepare]
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/package-typescript.yaml
+    with:
+      release: pre-release
+      version: ${{ needs.prepare.outputs.typescript }}
+
+  go:
+    needs: [prepare]
+    permissions:
+      contents: read
+    uses: ./.github/workflows/package-go.yaml
+    with:
+      release: pre-release
+      version: ${{ needs.prepare.outputs.go }}
+
+  csharp:
+    needs: [prepare]
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/package-csharp.yaml
+    with:
+      release: pre-release
+      version: ${{ needs.prepare.outputs.csharp }}
