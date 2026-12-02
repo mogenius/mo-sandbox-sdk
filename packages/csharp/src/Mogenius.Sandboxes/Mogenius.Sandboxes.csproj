@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <PackageId>Mogenius.Sandboxes</PackageId>
-    <Version>0.1.0</Version>
+    <Version>0.1.1</Version>
     <Description>C# SDK for mogenius sandboxes: lifecycle, commands, code runs, sessions, files and tunnels inside sandbox pods on your own cluster.</Description>
     <Authors>mogenius</Authors>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
