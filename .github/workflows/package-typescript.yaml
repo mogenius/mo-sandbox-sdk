@@ -1,0 +1,102 @@
+name: Package TypeScript
+
+# Tests @mogenius/sandbox; with `release` it also publishes `version` to GitHub Packages:
+# `release` to the `latest` dist-tag, `pre-release` to `dev`.
+# Called by test.yml (tests only), release.yml and pre-release.yml.
+
+on:
+  workflow_call:
+    inputs:
+      release:
+        description: "'' (tests only), 'pre-release' or 'release'"
+        required: false
+        default: ''
+        type: string
+      version:
+        description: 'Version to publish, without v; required with release'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: [self-hosted]
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Format check
+        run: npm run format:check
+
+      - name: Type check
+        run: npm run build:check
+
+      - name: Build
+        run: npm run build
+
+      - name: Test
+        run: npm run test:coverage
+
+      - name: Upload coverage
+        if: github.event_name == 'push'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
+        with:
+          name: coverage
+          path: packages/typescript/coverage/
+
+  publish:
+    needs: [test]
+    if: inputs.release == 'release' || inputs.release == 'pre-release'
+    runs-on: [self-hosted]
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version: 24
+          cache: npm
+          # GitHub Packages, like mo-client-sdk and mo-server-sdk
+          registry-url: https://npm.pkg.github.com
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Build
+        run: npm run build
+
+      - name: Publish @mogenius/sandbox
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE: ${{ inputs.release }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          [[ -n "$VERSION" ]] || { echo "release '$RELEASE' needs a version"; exit 1; }
+          TAG=latest
+          [[ "$RELEASE" == pre-release ]] && TAG=dev
+          npm version "$VERSION" -w packages/typescript --no-git-tag-version --allow-same-version
+          npm publish -w packages/typescript --tag "$TAG"
+          echo "| @mogenius/sandbox | $VERSION | $TAG |" >> "$GITHUB_STEP_SUMMARY"

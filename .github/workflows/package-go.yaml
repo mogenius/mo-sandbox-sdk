@@ -1,0 +1,74 @@
+name: Package Go
+
+# Tests the Go module. Go has no registry, a Go version is the tag packages/go/v<version>:
+# with `release` this asks the module proxy to fetch that tag, so `go get …@latest` and pkg.go.dev
+# see it right away. `pre-release` publishes nothing (no tag); Go users take main as a
+# pseudo-version (`go get github.com/mogenius/mo-sandbox-sdk/packages/go@main`).
+# Called by test.yml (tests only), release.yml and pre-release.yml.
+
+on:
+  workflow_call:
+    inputs:
+      release:
+        description: "'' (tests only), 'pre-release' or 'release'"
+        required: false
+        default: ''
+        type: string
+      version:
+        description: 'Version of the tag packages/go/v<version>, without v; required with release'
+        required: false
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: [self-hosted]
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: packages/go
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: packages/go/go.mod
+          cache-dependency-path: packages/go/go.sum
+
+      - name: Format check
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test ./...
+
+  publish:
+    needs: [test]
+    if: inputs.release == 'release'
+    runs-on: [self-hosted]
+    permissions:
+      contents: read
+    steps:
+      - name: Setup Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version: stable
+          cache: false
+
+      - name: Announce to the module proxy
+        env:
+          GOPROXY: https://proxy.golang.org
+          VERSION: ${{ inputs.version }}
+        run: |
+          [[ -n "$VERSION" ]] || { echo "release needs a version"; exit 1; }
+          go list -m "github.com/mogenius/mo-sandbox-sdk/packages/go@v$VERSION"
+          echo "| github.com/mogenius/mo-sandbox-sdk/packages/go | v$VERSION |" >> "$GITHUB_STEP_SUMMARY"
