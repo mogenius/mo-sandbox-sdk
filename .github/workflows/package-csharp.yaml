@@ -25,7 +25,7 @@ jobs:
   test:
     permissions:
       contents: read
-    uses: mogenius/github-actions/.github/workflows/dotnet-test.yml@2ee37a628ce744b7a38bb4316e72115c3cc0c7c7 # v1.17.3
+    uses: mogenius/github-actions/.github/workflows/dotnet-test.yml@4718a75a50d04aae77665325231d536361e7b820 # v1.17.4
     with:
       path: packages/csharp
       project: Mogenius.Sandboxes.slnx
